@@ -150,6 +150,12 @@
 				remote-endpoint = <&sc530ai_out>;
 				data-lanes = <1 2>;
 			};
+
+			csi_dphy_input3: endpoint@3 {
+				reg = <3>;
+				remote-endpoint = <&imx708_out>;
+				data-lanes = <1 2>;
+			};
 		};
 
 		port@1 {
@@ -230,6 +236,44 @@
 			sc530ai_out: endpoint {
 				remote-endpoint = <&csi_dphy_input2>;
 				data-lanes = <1 2>;
+			};
+		};
+	};
+
+	/*
+	 * Sony IMX708 — Raspberry Pi Camera Module V3
+	 *
+	 * No xvclk: camera board carries a 24 MHz crystal oscillator.
+	 * No reset/pwdn: camera board has RC-based POR circuit.
+	 * ENABLE (RPi pin 17) must be wired to 3V3 on the LuckFox board
+	 * (static wire, not a GPIO) so the on-board LDOs are always on.
+	 *
+	 * Physical wiring (LuckFox FPC → RPi FPC adapter pins):
+	 *   LuckFox 1  (GND)           → RPi 19 (GND)
+	 *   LuckFox 4  (MIPI_D0_P)     → RPi 3  (CAM1_DP0)
+	 *   LuckFox 5  (MIPI_D0_N)     → RPi 2  (CAM1_DN0)
+	 *   LuckFox 7  (MIPI_CLK_P)    → RPi 9  (CAM1_CP)
+	 *   LuckFox 8  (MIPI_CLK_N)    → RPi 8  (CAM1_CN)
+	 *   LuckFox 10 (MIPI_D1_P)     → RPi 6  (CAM1_DP1)
+	 *   LuckFox 11 (MIPI_D1_N)     → RPi 5  (CAM1_DN1)
+	 *   LuckFox 13 (MIPI_I2C_SCL)  → RPi 20 (SCL0)
+	 *   LuckFox 14 (MIPI_I2C_SDA)  → RPi 21 (SDA0)
+	 *   LuckFox 19 (VCC 3V3)       → RPi 22 (VCC 3V3)
+	 *   3V3 rail (board header)     → RPi 17 (ENABLE/CAMGPIO0)
+	 */
+	imx708: imx708@1a {
+		compatible = "sony,imx708";
+		status = "okay";
+		reg = <0x1a>;
+		rockchip,camera-module-index = <0>;
+		rockchip,camera-module-facing = "back";
+		rockchip,camera-module-name = "rpi-camera-v3";
+		rockchip,camera-module-lens-name = "wide";
+		port {
+			imx708_out: endpoint {
+				remote-endpoint = <&csi_dphy_input3>;
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <450000000>;
 			};
 		};
 	};

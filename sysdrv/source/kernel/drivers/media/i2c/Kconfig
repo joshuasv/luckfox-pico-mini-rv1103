@@ -1138,6 +1138,19 @@ config VIDEO_IMX214_EEPROM
 	help
 	  This driver supports IMX214 OTP load from eeprom.
 
+config VIDEO_IMX708
+	tristate "Sony IMX708 sensor support (Raspberry Pi Camera Module V3)"
+	depends on I2C && VIDEO_V4L2
+	select MEDIA_CONTROLLER
+	select VIDEO_V4L2_SUBDEV_API
+	select V4L2_FWNODE
+	help
+	  This is a Video4Linux2 sensor driver for the Sony IMX708
+	  as used in the Raspberry Pi Camera Module V3.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called imx708.
+
 config VIDEO_IMX219
 	tristate "Sony IMX219 sensor support"
 	depends on I2C && VIDEO_V4L2

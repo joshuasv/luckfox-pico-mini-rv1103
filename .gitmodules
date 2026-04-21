@@ -1,0 +1,3 @@
+[submodule "thirdparty/luckfox-pico-mini-b"]
+	path = thirdparty/luckfox-pico-mini-b
+	url = https://github.com/themrleon/luckfox-pico-mini-b.git
