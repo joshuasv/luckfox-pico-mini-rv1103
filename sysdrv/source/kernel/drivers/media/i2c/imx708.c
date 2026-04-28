@@ -89,6 +89,14 @@
 #define IMX708_REG_TEST_PATTERN		0x0600
 #define IMX708_TEST_PATTERN_DISABLE	0
 
+static const char * const imx708_test_pattern_menu[] = {
+	"Disabled",
+	"Solid Color",
+	"Eight Vertical Colour Bars",
+	"Colour Bars With Fade to Grey",
+	"PN9",
+};
+
 /* Pixel array size (native, including optical black) */
 #define IMX708_NATIVE_WIDTH		4624U
 #define IMX708_NATIVE_HEIGHT		2616U
@@ -99,13 +107,21 @@
 #define IMX708_PIXEL_ARRAY_WIDTH	4608U
 #define IMX708_PIXEL_ARRAY_HEIGHT	2592U
 
-/* Link frequency and derived pixel rate for 2-lane, RAW10, 450 MHz */
+/*
+ * Link frequency 450 MHz × 2 lanes / 10 bits-per-pixel × 2 (raw->bayer
+ * effective output rate accounting for the binning factor) ≈ 590 MHz.
+ * Matches IMX708_INITIAL_PIXEL_RATE used by the canonical RPi driver.
+ */
 #define IMX708_DEFAULT_LINK_FREQ	450000000LL
-#define IMX708_PIXEL_RATE		180000000ULL
+#define IMX708_PIXEL_RATE		590000000ULL
 
-/* HMAX / VMAX for 2304x1296 @ ~30 fps with 180 MHz pixel clock */
-#define IMX708_2304_1296_HMAX		4000
-#define IMX708_2304_1296_VMAX		1500
+/*
+ * HMAX/VMAX must match the values programmed by mode_2304x1296_regs[]
+ * (registers 0x0342/0x0343 = 0x1E90 = 7824, 0x0340/0x0341 = 0x0538 = 1336).
+ * VBLANK and exposure clamps in V4L2 controls are derived from these.
+ */
+#define IMX708_2304_1296_HMAX		7824
+#define IMX708_2304_1296_VMAX		1336
 
 struct imx708_reg {
 	u16 address;
@@ -131,70 +147,163 @@ struct imx708_mode {
 /* ------------------------------------------------------------------ */
 
 /*
- * Common registers written once on every stream-start, before the
- * mode-specific table.  PLL is configured for:
- *   VT path : 24 MHz × 30 / (pre=4 × sys=1 × pix=1) = 180 MHz pixel clock
- *   OP path : 24 MHz × 75 / (pre=4 × sys=2)         = 225 MHz → 450 Mbps/lane
- *
- * Undocumented tuning registers (0x38xx / 0x39xx) sourced from
- * raspberrypi/linux imx708.c should be appended here.
+ * Sensor-wide initialisation. Most of these are undocumented tuning
+ * registers (analog bias, ADC, internal PLL trim) and are required for
+ * the sensor to actually emit a valid MIPI stream. Sourced verbatim
+ * from raspberrypi/linux drivers/media/i2c/imx708.c (mode_common_regs).
  */
 static const struct imx708_reg imx708_common_regs[] = {
-	/* MIPI: 2 data lanes, DPHY auto */
-	{0x0114, 0x01},
-	{0x0128, 0x00},
-
-	/* External clock: 24.000 MHz (0x1800 in SMIA MHz×256 format) */
-	{0x012A, 0x18},
-	{0x012B, 0x00},
-
-	/* VT PLL: pre=4, MPY=30, sys=1, pix=1 → 180 MHz pixel clock */
-	{0x0301, 0x01},
-	{0x0303, 0x01},
-	{0x0305, 0x04},
-	{0x0306, 0x00},
-	{0x0307, 0x1E},
-
-	/* OP PLL: pre=4, MPY=75, sys=2 → 225 MHz OP sys → 450 Mbps/lane */
-	{0x0309, 0x0A},
-	{0x030B, 0x02},
-	{0x030D, 0x04},
-	{0x030E, 0x00},
-	{0x030F, 0x4B},
-	{0x0310, 0x01},
-
-	/* Output data format: RAW10 */
+	{0x0100, 0x00},
+	{0x0136, 0x18},
+	{0x0137, 0x00},
+	{0x33F0, 0x02},
+	{0x33F1, 0x05},
+	{0x3062, 0x00},
+	{0x3063, 0x12},
+	{0x3068, 0x00},
+	{0x3069, 0x12},
+	{0x306A, 0x00},
+	{0x306B, 0x30},
+	{0x3076, 0x00},
+	{0x3077, 0x30},
+	{0x3078, 0x00},
+	{0x3079, 0x30},
+	{0x5E54, 0x0C},
+	{0x6E44, 0x00},
+	{0xB0B6, 0x01},
+	{0xE829, 0x00},
+	{0xF001, 0x08},
+	{0xF003, 0x08},
+	{0xF00D, 0x10},
+	{0xF00F, 0x10},
+	{0xF031, 0x08},
+	{0xF033, 0x08},
+	{0xF03D, 0x10},
+	{0xF03F, 0x10},
 	{0x0112, 0x0A},
 	{0x0113, 0x0A},
+	{0x0114, 0x01},
+	{0x0B8E, 0x01},
+	{0x0B8F, 0x00},
+	{0x0B94, 0x01},
+	{0x0B95, 0x00},
+	{0x3400, 0x01},
+	{0x3478, 0x01},
+	{0x3479, 0x1c},
+	{0x3091, 0x01},
+	{0x3092, 0x00},
+	{0x3419, 0x00},
+	{0xBCF1, 0x02},
+	{0x3094, 0x01},
+	{0x3095, 0x01},
+	{0x3362, 0x00},
+	{0x3363, 0x00},
+	{0x3364, 0x00},
+	{0x3365, 0x00},
+	{0x0138, 0x01},
 };
 
 /*
- * 2304 × 1296 @ ~30 fps
- * 2 × 2 pixel binning across the full 4608 × 2592 active array.
- * HMAX = 4000, VMAX = 1500 → pixel_clock / (HMAX × VMAX) = 30 fps
+ * 2304 × 1296 @ ~30 fps via 2×2 pixel binning. Sourced verbatim from
+ * raspberrypi/linux mode_2x2binned_regs[] plus the 450 MHz link-freq
+ * trim from link_450Mhz_regs[] (0x030E/0x030F). PLL/timing/blanking
+ * here override defaults; the table is self-contained for this mode.
  */
 static const struct imx708_reg mode_2304x1296_regs[] = {
-	/* Readout rectangle: full active array */
-	{0x0164, 0x00}, {0x0165, 0x00},	/* X_ADD_STA = 0 */
-	{0x0166, 0x11}, {0x0167, 0xFF},	/* X_ADD_END = 4607 */
-	{0x0168, 0x00}, {0x0169, 0x00},	/* Y_ADD_STA = 0 */
-	{0x016A, 0x0A}, {0x016B, 0x1F},	/* Y_ADD_END = 2591 */
-
-	/* Output size */
-	{0x016C, 0x09}, {0x016D, 0x00},	/* X_OUTPUT = 2304 */
-	{0x016E, 0x05}, {0x016F, 0x10},	/* Y_OUTPUT = 1296 */
-
-	/* Subsampling increments */
-	{0x0170, 0x01}, {0x0171, 0x01},	/* X_EVEN/ODD_INC */
-	{0x0172, 0x00},			/* orientation: no flip */
-	{0x0174, 0x01},			/* BIN_H: 2× */
-	{0x0175, 0x01},			/* BIN_V: 2× */
-	{0x0176, 0x01},			/* BIN_TYPE_H: average */
-	{0x0177, 0x01},			/* BIN_TYPE_V: average */
-
-	/* Frame / line length */
-	{0x0160, 0x05}, {0x0161, 0xDC},	/* VMAX = 1500 */
-	{0x0162, 0x0F}, {0x0163, 0xA0},	/* HMAX = 4000 */
+	{0x0342, 0x1E},
+	{0x0343, 0x90},
+	{0x0340, 0x05},
+	{0x0341, 0x38},
+	{0x0344, 0x00},
+	{0x0345, 0x00},
+	{0x0346, 0x00},
+	{0x0347, 0x00},
+	{0x0348, 0x11},
+	{0x0349, 0xFF},
+	{0x034A, 0x0A},
+	{0x034B, 0x1F},
+	{0x0220, 0x62},
+	{0x0222, 0x01},
+	{0x0900, 0x01},
+	{0x0901, 0x22},
+	{0x0902, 0x08},
+	{0x3200, 0x41},
+	{0x3201, 0x41},
+	{0x32D5, 0x00},
+	{0x32D6, 0x00},
+	{0x32DB, 0x01},
+	{0x32DF, 0x00},
+	{0x350C, 0x00},
+	{0x350D, 0x00},
+	{0x0408, 0x00},
+	{0x0409, 0x00},
+	{0x040A, 0x00},
+	{0x040B, 0x00},
+	{0x040C, 0x09},
+	{0x040D, 0x00},
+	{0x040E, 0x05},
+	{0x040F, 0x10},
+	{0x034C, 0x09},
+	{0x034D, 0x00},
+	{0x034E, 0x05},
+	{0x034F, 0x10},
+	{0x0301, 0x05},
+	{0x0303, 0x02},
+	{0x0305, 0x02},
+	{0x0306, 0x00},
+	{0x0307, 0x7A},
+	{0x030B, 0x02},
+	{0x030D, 0x04},
+	{0x0310, 0x01},
+	/* Link freq 450 MHz */
+	{0x030E, 0x01},
+	{0x030F, 0x2C},
+	{0x3CA0, 0x00},
+	{0x3CA1, 0x3C},
+	{0x3CA4, 0x00},
+	{0x3CA5, 0x3C},
+	{0x3CA6, 0x00},
+	{0x3CA7, 0x00},
+	{0x3CAA, 0x00},
+	{0x3CAB, 0x00},
+	{0x3CB8, 0x00},
+	{0x3CB9, 0x1C},
+	{0x3CBA, 0x00},
+	{0x3CBB, 0x08},
+	{0x3CBC, 0x00},
+	{0x3CBD, 0x1E},
+	{0x3CBE, 0x00},
+	{0x3CBF, 0x0A},
+	{0x0202, 0x05},
+	{0x0203, 0x08},
+	{0x0224, 0x01},
+	{0x0225, 0xF4},
+	{0x3116, 0x01},
+	{0x3117, 0xF4},
+	{0x0204, 0x00},
+	{0x0205, 0x70},
+	{0x0216, 0x00},
+	{0x0217, 0x70},
+	{0x0218, 0x01},
+	{0x0219, 0x00},
+	{0x020E, 0x01},
+	{0x020F, 0x00},
+	{0x3118, 0x00},
+	{0x3119, 0x70},
+	{0x311A, 0x01},
+	{0x311B, 0x00},
+	{0x341A, 0x00},
+	{0x341B, 0x00},
+	{0x341C, 0x00},
+	{0x341D, 0x00},
+	{0x341E, 0x00},
+	{0x341F, 0x90},
+	{0x3420, 0x00},
+	{0x3421, 0x6C},
+	{0x3366, 0x00},
+	{0x3367, 0x00},
+	{0x3368, 0x00},
+	{0x3369, 0x00},
 };
 
 static const struct imx708_mode supported_modes[] = {
@@ -485,8 +594,10 @@ static int imx708_init_controls(struct imx708 *imx708)
 	if (imx708->vflip)
 		imx708->vflip->flags |= V4L2_CTRL_FLAG_MODIFY_LAYOUT;
 
-	v4l2_ctrl_new_std(hdlr, &imx708_ctrl_ops, V4L2_CID_TEST_PATTERN,
-			  0, 4, 1, 0);
+	v4l2_ctrl_new_std_menu_items(hdlr, &imx708_ctrl_ops,
+				     V4L2_CID_TEST_PATTERN,
+				     ARRAY_SIZE(imx708_test_pattern_menu) - 1,
+				     0, 0, imx708_test_pattern_menu);
 
 	if (hdlr->error) {
 		ret = hdlr->error;
@@ -809,15 +920,16 @@ static int imx708_get_selection(struct v4l2_subdev *sd,
 		sel->r.width  = IMX708_NATIVE_WIDTH;
 		sel->r.height = IMX708_NATIVE_HEIGHT;
 		return 0;
-
-	case V4L2_SEL_TGT_CROP_DEFAULT:
-	case V4L2_SEL_TGT_CROP_BOUNDS:
-		sel->r.top    = IMX708_PIXEL_ARRAY_TOP;
-		sel->r.left   = IMX708_PIXEL_ARRAY_LEFT;
-		sel->r.width  = IMX708_PIXEL_ARRAY_WIDTH;
-		sel->r.height = IMX708_PIXEL_ARRAY_HEIGHT;
-		return 0;
 	}
+
+	/*
+	 * V4L2 convention reports CROP_BOUNDS in the sensor's full
+	 * pixel-array coordinates, but the Rockchip rkcif driver compares
+	 * those bounds directly against the post-binning format size and
+	 * rejects streamon if the bounds are larger ("crop size is bigger
+	 * than input"). Returning -EINVAL here makes rkcif fall back to
+	 * the format size, which matches the binned output we produce.
+	 */
 
 	return -EINVAL;
 }
@@ -837,8 +949,23 @@ static const struct v4l2_subdev_core_ops imx708_core_ops = {
 	.unsubscribe_event = v4l2_event_subdev_unsubscribe,
 };
 
+/*
+ * rkcif's update_sensor_info path calls g_frame_interval and treats
+ * -ENOIOCTLCMD as -EPROBE_DEFER, which blocks every open() on the
+ * /dev/video* nodes until the sensor reports an interval. We only
+ * support one mode (~30 fps), so report it directly.
+ */
+static int imx708_g_frame_interval(struct v4l2_subdev *sd,
+				   struct v4l2_subdev_frame_interval *fi)
+{
+	fi->interval.numerator   = 1;
+	fi->interval.denominator = 30;
+	return 0;
+}
+
 static const struct v4l2_subdev_video_ops imx708_video_ops = {
-	.s_stream = imx708_set_stream,
+	.s_stream         = imx708_set_stream,
+	.g_frame_interval = imx708_g_frame_interval,
 };
 
 static const struct v4l2_subdev_pad_ops imx708_pad_ops = {

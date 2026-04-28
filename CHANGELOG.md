@@ -7,17 +7,27 @@ The upstream release notes live in `RK-RELEASE-NOTES-V1.4.1.txt`.
 
 ## [Unreleased]
 
-> ⚠️ **IMX708 NOT YET TESTED ON HARDWARE.** The driver, device-tree
-> node, Kconfig entry, and defconfig wiring compile and ship in this
-> checkpoint, but the sensor has not been probed end-to-end. First
-> boot of this image showed the expected `rkcif_update_sensor_info:
-> stream[0] get remote terminal sensor failed!` messages because no
-> camera was attached. Bring-up and validation are the next step.
+> ✅ **IMX708 END-TO-END BRING-UP COMPLETE.** A full 2304×1296 RAW10
+> frame was captured from the Sony IMX708 (Raspberry Pi Camera Module V3)
+> over MIPI CSI-2 to `/dev/video0`. See `docs/imx708-bringup/README.md`
+> for the full debugging story; the captured image lives at
+> `docs/imx708-bringup/images/04-final-color.jpg`. Residual CRC errors
+> from the jumper-wire MIPI run at 900 Mbps/lane add speckle noise but
+> the scene is clearly recognisable. ISP integration (rkipc / iqfiles)
+> is a separate follow-up.
 
 ### Added
 - `drivers/media/i2c/imx708.c` — initial driver scaffolding for the Sony
-  IMX708 sensor (Raspberry Pi Camera Module V3). Not yet verified on
-  hardware.
+  IMX708 sensor (Raspberry Pi Camera Module V3), now verified
+  end-to-end on hardware.
+- `sysdrv/drv_ko/insmod_ko.sh` — `imx708.ko` is now loaded **before**
+  `video_rkcif.ko`/`video_rkisp.ko` so the rkcif async notifier finds
+  the sensor on its first scan, and `imx708` is added to the
+  `__rmmod_camera_sensor` cleanup list.
+- `docs/imx708-bringup/` — technical write-up of the bring-up with
+  representative captured images and code excerpts.
+- `.more-info/imx708_rpi.c` — pristine canonical Raspberry Pi IMX708
+  driver kept as a reference for the sensor-tuning register tables.
 - Kconfig entry `VIDEO_IMX708` (`drivers/media/i2c/Kconfig`) and matching
   `Makefile` rule.
 - `CONFIG_VIDEO_IMX708=m` in `luckfox_rv1106_linux_defconfig`.
@@ -48,3 +58,8 @@ The upstream release notes live in `RK-RELEASE-NOTES-V1.4.1.txt`.
   ext4, rootfs auto-resized from 203049 to 30239968 blocks (~29 GiB) on
   first boot; userdata resized to 262144 blocks (256 MiB). Kernel
   5.10.160, Buildroot 2023.02.6. `usb0` RNDIS up, SSH functional.
+- IMX708 probes at boot, binds to I2C 4-001a, registers `v4l-subdev2`,
+  the rkcif async notifier links it into the media graph
+  (`dphy0 matches imx708 4-001a:bus type 5`), `/dev/video0` opens, and
+  a complete 2304×1296 RAW10-packed frame (3,981,312 bytes, BPL=3072)
+  is delivered to user space and decodable to a recognisable image.
