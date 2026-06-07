@@ -7,7 +7,11 @@
  * Hardware assumptions:
  *  - No external clock: camera board provides 24 MHz crystal oscillator
  *  - No reset GPIO: camera board has RC-based POR circuit
- *  - No power supply control: camera board LDOs always enabled via 3V3
+ *  - Power supply control is OPTIONAL: a stock adapter keeps the camera
+ *    board LDOs enabled, but the Luckfox Pico Mini custom adapter routes the
+ *    module's LDO-enable to SoC GPIO3_C5 (gpio117, 1.8 V MIPI/CSI domain).
+ *    When the DT declares the "enable" GPIO the driver powers the module by
+ *    asserting that line; when absent it is a no-op (see enable_gpio).
  *
  * Based on imx219.c (Raspberry Pi Trading Ltd / Dave Stevenson)
  * Core register tables derived from raspberrypi/linux imx708.c (rpi-5.15.y).
@@ -20,6 +24,7 @@
  */
 
 #include <linux/delay.h>
+#include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
 #include <linux/module.h>
 #include <linux/pm_runtime.h>
@@ -341,6 +346,14 @@ struct imx708 {
 	struct v4l2_subdev        sd;
 	struct media_pad          pad;
 	struct v4l2_mbus_framefmt fmt;
+
+	/*
+	 * Optional camera power-enable line. On the Luckfox Pico Mini a custom
+	 * adapter routes the camera module's LDO-enable (camera FPC pin 17) to
+	 * GPIO3_C5 (gpio117) in the 1.8 V MIPI/CSI domain; HIGH powers the
+	 * module. NULL when not declared in DT (other boards / stock adapters).
+	 */
+	struct gpio_desc         *enable_gpio;
 
 	struct v4l2_ctrl_handler ctrl_handler;
 	struct v4l2_ctrl         *pixel_rate;
@@ -709,20 +722,41 @@ out:
 /* ------------------------------------------------------------------ */
 
 /*
- * The Raspberry Pi Camera Module V3 manages its own power (24 MHz
- * oscillator, 1.8 V / 2.8 V LDOs, POR reset) on the camera board.
- * The host only provides 3.3 V via the FPC; there is nothing for us
- * to toggle here.  We add a short delay to let the sensor settle
- * after any power transition during probe.
+ * The Raspberry Pi Camera Module V3 carries its own 24 MHz oscillator and
+ * RC-based POR reset, and (on a stock adapter) keeps its LDOs enabled. In
+ * that configuration there is no host-side power line to toggle.
+ *
+ * On the Luckfox Pico Mini a custom adapter instead routes the module's
+ * LDO-enable (camera FPC pin 17) to GPIO3_C5 (gpio117, 1.8 V MIPI/CSI
+ * domain). When that optional "enable" GPIO is declared in DT we assert it
+ * HIGH to power the module, then wait for it to settle. The line is optional:
+ * when absent (enable_gpio == NULL) the assert/deassert are skipped and prior
+ * behaviour is preserved (only the settle delay is longer).
+ *
+ * The settle is applied unconditionally and lengthened to ~25 ms so a cold
+ * module reliably enumerates on first probe (see docs/imx708-enable-gpio-
+ * wiring.md). The added ~20 ms of power-on latency is acceptable.
  */
 static int imx708_power_on(struct device *dev)
 {
-	usleep_range(6200, 7200);	/* POR settling time */
+	struct v4l2_subdev *sd = i2c_get_clientdata(to_i2c_client(dev));
+	struct imx708 *imx708 = to_imx708(sd);
+
+	if (imx708->enable_gpio)
+		gpiod_set_value_cansleep(imx708->enable_gpio, 1);
+
+	usleep_range(25000, 30000);	/* power/POR settling time */
 	return 0;
 }
 
 static int imx708_power_off(struct device *dev)
 {
+	struct v4l2_subdev *sd = i2c_get_clientdata(to_i2c_client(dev));
+	struct imx708 *imx708 = to_imx708(sd);
+
+	if (imx708->enable_gpio)
+		gpiod_set_value_cansleep(imx708->enable_gpio, 0);
+
 	return 0;
 }
 
@@ -1055,7 +1089,17 @@ static int imx708_probe(struct i2c_client *client)
 	if (ret)
 		return ret;
 
-	/* Power on (just a POR settling delay; camera board self-manages) */
+	/*
+	 * Optional camera power-enable line (Pico Mini custom adapter only).
+	 * Absent on other boards / stock adapters -> NULL, probe still succeeds.
+	 * Acquired before imx708_power_on() so the assert happens on power-up.
+	 */
+	imx708->enable_gpio = devm_gpiod_get_optional(dev, "enable",
+						      GPIOD_OUT_LOW);
+	if (IS_ERR(imx708->enable_gpio))
+		return PTR_ERR(imx708->enable_gpio);
+
+	/* Power on: assert the enable line (if present) and let it settle. */
 	ret = imx708_power_on(dev);
 	if (ret)
 		return ret;

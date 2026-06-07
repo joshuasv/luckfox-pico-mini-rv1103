@@ -1,0 +1,6 @@
+- https://www.digikey.de/en/products/detail/hirose-electric-co-ltd/FH12-20S-0-5SH-55/1110320
+- https://www.digikey.de/en/products/detail/hirose-electric-co-ltd/FH12-22S-0-5SH-55/1110321
+
+- https://jlcpcb.com/capabilities/pcb-capabilities
+- https://jlcpcb.com/help/article/user-guide-to-the-jlcpcb-impedance-calculator
+- https://jlcpcb.com/pcb-impedance-calculator

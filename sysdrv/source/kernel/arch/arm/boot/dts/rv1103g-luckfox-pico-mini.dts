@@ -73,6 +73,18 @@
 	clock-frequency = <100000>;
 };
 
+/**********CAMERA**********/
+/*
+ * Pico Mini custom adapter only: the adapter routes the IMX708 module's
+ * LDO-enable (camera FPC pin 17) to Luckfox FFC pin 16 = GPIO3_C5 (gpio117)
+ * in the 1.8 V MIPI/CSI domain. Asserting this line HIGH powers the module.
+ * Optional/board-scoped: declared here, never in the shared .dtsi, so other
+ * variants and stock adapters are unaffected.
+ */
+&imx708 {
+	enable-gpios = <&gpio3 RK_PC5 GPIO_ACTIVE_HIGH>;
+};
+
 /**********UART**********/
 /* UART3_M1 */
 &uart3 {

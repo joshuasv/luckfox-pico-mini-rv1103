@@ -1,0 +1,3 @@
+claude --resume f9163f7a-3353-4eb1-baa4-f97ab703bbbb
+
+I need a multimeter to check that the pin is being driven high; and check the voltage coming out

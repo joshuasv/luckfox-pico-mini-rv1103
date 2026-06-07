@@ -93,3 +93,9 @@ Device trees are in `sysdrv/source/kernel/arch/arm/boot/dts/`. Out-of-tree kerne
 - `project/cfg-all-items-introduction.txt` — Documents every config variable
 - `sysdrv/source/buildroot/` — Buildroot package configs
 - Per-board `.mk` files use `RK_` prefixed variables throughout the build system
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan:
+`specs/001-imx708-power-control/plan.md`
+<!-- SPECKIT END -->
