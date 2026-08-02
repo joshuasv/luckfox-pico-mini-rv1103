@@ -1,0 +1,3 @@
+"Reference","Qty","Value","Footprint","Manufacturer","Manufacturer Part Number","Distributor Link 1","LCSC"
+"J1","1","RaspberryPi_FPC","Connector_FFC-FPC:Amphenol_F32R-1A7x1-11022_1x22-1MP_P0.5mm_Horizontal","Amphenol ICC","F32R-1A7H1-11022","https://www.mouser.de/ProductDetail/Amphenol-Aorora/F32R-1A7H1-11022?qs=xZ%2FP%252Ba9zWqZjXNUY%252BcgAsA%3D%3D","C3169906"
+"J2","1","LuckFox_Pico_Mini_B_FPC","Connector_FFC-FPC:Hirose_FH12-20S-0.5SH_1x20-1MP_P0.50mm_Horizontal","Hirose","FH12-20S-0.5SH(55) ","https://www.digikey.de/en/products/detail/hirose-electric-co-ltd/FH12-20S-0-5SH-55/1110320","C596730"

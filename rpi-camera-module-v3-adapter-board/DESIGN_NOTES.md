@@ -36,14 +36,15 @@ Treat these as the critical net class.
   guess trace widths. For JLCPCB, see §10 (workflow) and §11 (captured
   values for this board).
 - **Captured values for this board** (JLC, 4-layer 1.6 mm, 0.5 oz inner /
-  1 oz outer, MIPI on L1 over L2 GND, 100 Ω diff non-coplanar, 8 mil
-  pair spacing):
+  1 oz outer, MIPI on L1 over L2 GND, 100 Ω diff non-coplanar). Read with
+  the calculator's **Unit set to `mm`** on 2026-06-13. Pair spacing is the
+  same for every stack-up: **0.2032 mm** (= 8 mil, the default — leave it).
 
-  | Stack-up                       | Trace width | Notes                                                              |
-  | ------------------------------ | ----------- | ------------------------------------------------------------------ |
-  | `JLC04161H-7628 (Standard)`    | **8.68 mil**| **Recommended.** JLC's default stock — no surcharge, easy to route |
-  | `JLC04161H-3313` (cheapest)    | 4.88 mil    | Alt — tighter, smaller boards, slightly faster turnaround          |
-  | `JLC04161H-3313A` (Special)    | 9.13 mil    | Avoid — "Special" stack-up, likely surcharge                       |
+  | Stack-up                       | Trace width  | Notes                                                                                   |
+  | ------------------------------ | ------------ | --------------------------------------------------------------------------------------- |
+  | `JLC04161H-7628 (Standard)`    | **0.2146 mm**| **Recommended / chosen.** JLC's default 1.59 mm stock — no "Special" surcharge, wider/robust traces, easy to hand-route. L1–L2 prepreg = 7628 RC49% (0.2028 mm). |
+  | `JLC04161H-3313` (leftmost)    | 0.1148 mm    | Alt — JLC's lowest-cost / fastest tab; thinner 0.092 mm prepreg, narrower ~0.115 mm traces. |
+  | `JLC04161H-3313A` (Special)    | —            | Avoid — "Special" stack-up, likely surcharge.                                           |
 - **Reference plane must be unbroken** under every diff pair from connector
   to SoC. No splits, no slots, no via fields cutting the return path. *This
   is the #1 thing people get wrong.*
@@ -108,6 +109,15 @@ for ENABLE) — otherwise the camera won't ACK on I²C.
 - Verify **pin 1 orientation** on both the SoC side and the camera side.
   Draw the pinout on paper, then mirror-check against the Cam v3 / IMX708
   datasheet.
+- **Anchor every pin number to the physical part before trusting it.** Pin
+  numbers copied from a breakout's silkscreen, a wiki table, or your own
+  bring-up notes are only valid in *that board's* counting direction, which
+  may run opposite to the KiCad footprint's. Both artifacts can be perfectly
+  self-consistent and still disagree — and neither DRC nor ERC can detect it,
+  because each is right in its own frame. Before routing a connector, tie the
+  numbering to something physical: the part's pin-1 mark plus one known
+  signal (3V3, or the ground-pin pattern). *This exact mismatch mirrored J1 on
+  rev 1 and destroyed a camera module by putting 3V3 on the camera's GND pin.*
 - Add **mounting holes** + a copper pour pull-back so you can screw it
   down without shorting.
 
@@ -141,9 +151,12 @@ a net you care about, but otherwise inert.
 - Every power rail entering the camera connector (3.3 V, 1.8 V, etc.)
 - **GND** — always, near every signal cluster (short scope ground = clean
   measurement)
-- **XCLK** (24 MHz)
 - **I²C SCL** and **SDA**
-- **RESET / PWDN** and any controlled GPIO
+- **CAM_GPIO (ENABLE)** — the single control line (see §4). The RPi Cam v3
+  has no separate RESET / PWDN, so there's nothing else to probe here.
+
+> No XCLK test point on this adapter: the Cam v3 has its own onboard
+> 24 MHz oscillator, so no clock crosses the FPC (see §3, §4).
 
 ### Where NOT to put them
 
@@ -257,9 +270,10 @@ Open the page, dismiss the cookie banner, then enter the values below.
 | PCB Thickness          | `1.6` mm  |
 | Inner Copper Weight    | `0.5oz`   |
 | Outer Copper Weight    | `1oz`     |
-| Unit                   | `mil`     |
+| Unit                   | `mm`      |
 
-These are also the page defaults — usually nothing to change.
+Layers / thickness / copper are the page defaults. **Switch Unit from the
+default `mil` to `mm`** so the results match the values captured in §2.
 
 ### Step 2 — Impedance row 1 (MIPI CSI-2 differential pairs)
 
@@ -272,7 +286,7 @@ In the row below "Impedance Configure":
 | Signal Layer                       | `L1`                                 |
 | Top Ref                            | `/` (none — L1 is the top)           |
 | Bottom Ref                         | `L2`                                 |
-| Trace Spacing (mil)                | `8` (default — leave it)             |
+| Trace Spacing (mm)                 | `0.2032` (= 8 mil default — leave it)|
 | Impedance trace to copper (mil)    | leave blank / `/` (coplanar only)    |
 
 > **Why "Non coplanar":** plain microstrip diff pair over a GND plane.
@@ -307,14 +321,14 @@ For the tab(s) you care about, copy the rightmost columns of the row:
 
 #### Don't confuse three look-alike numbers
 
-Several "8-point-something" values appear near each other in the
-`JLC04161H-7628` panel. Make sure you're reading the right one:
+Several look-alike values appear near each other in the `JLC04161H-7628`
+panel (in mm). Make sure you're reading the right one:
 
-| Number       | What it is                                        | Where it appears                  |
-| ------------ | ------------------------------------------------- | --------------------------------- |
-| **8.6800 mil** | Trace width — the answer you want              | Green cell, top row               |
-| **8.28 mil**   | Actual prepreg thickness in this stack-up      | Thickness column, prepreg row     |
-| **8.6 mil**    | Prepreg product's *nominal* thickness (just part of the material name) | Material column (`7628, RC 49%, 8.6 mil`) |
+| Number        | What it is                                        | Where it appears                  |
+| ------------- | ------------------------------------------------- | --------------------------------- |
+| **0.2146 mm** | Trace width — the answer you want                 | Green cell, top row               |
+| **0.2028 mm** | Actual prepreg thickness in this stack-up         | `Thickness (mm)` column, prepreg row |
+| **`8.6 mil`** | Prepreg product's *nominal* thickness — stays in mil because it's just part of the material name | Material column (`7628, RC 49%, 8.6 mil`) |
 
 Only the green top-row value is the trace width.
 
@@ -346,17 +360,26 @@ the JLC-verified values).
 
 Leave these on the board to make first power-on debuggable:
 
-- [ ] **0 Ω jumpers** on RESET, PWDN, and I²C lines (so you can lift them)
-- [ ] **Test points** on every power rail, XCLK, SCL, SDA, RESET, PWDN
+- [ ] **0 Ω jumpers** on CAM_GPIO (ENABLE) and I²C lines (so you can lift them)
+- [ ] **Test points** on every power rail, SCL, SDA, and CAM_GPIO (ENABLE)
 - [ ] **GND test points** near each signal cluster
 - [ ] **Silkscreen labels** on every test point and connector
 - [ ] **Pin-1 indicator** on the FPC connector silkscreen
 
+> The RPi Cam v3 has a single ENABLE line (no separate RESET / PWDN) and an
+> onboard 24 MHz oscillator (no XCLK). So there's no RESET/PWDN/XCLK jumper
+> or test point to add — see §4.
+
 When the IMX708 doesn't enumerate on first boot, the questions are:
 
 1. "Is the rail actually at the right voltage?" → multimeter on power TPs
-2. "Is XCLK oscillating at 24 MHz?" → scope on XCLK TP
-3. "Is RESET going high after boot?" → scope on RESET TP
-4. "Is I²C transacting?" → scope on SCL/SDA TPs
+2. "Is ENABLE in the right state after boot?" → scope/meter on CAM_GPIO TP
+3. "Is I²C transacting?" → scope on SCL/SDA TPs
+
+> **Hardware note (verified on this setup):** the Luckfox line wired to
+> CAM_GPIO idles at **1.8 V**, not 3.3 V, yet the IMX708 still powers on and
+> captures frames. So an ENABLE level that reads "low-ish" against a 3.3 V
+> expectation is not automatically the fault — confirm the rails and I²C
+> before chasing the ENABLE voltage.
 
 Get those answers before touching software.
